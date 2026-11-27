@@ -46,7 +46,7 @@
     let data = {};
     try { data = await res.json(); } catch {}
     if (res.status === 401 && path !== "/api/auth" && me) { me = null; showLogin(data.error); }
-    if (!res.ok) throw new Error(data.error || "Erro " + res.status);
+    if (!res.ok) { const e = new Error(data.error || "Erro " + res.status); e.data = data; e.status = res.status; throw e; }
     return data;
   }
 
@@ -643,6 +643,45 @@
     return new Date(+m[1], +m[2] - 1, +m[3], 12, 0, 0).getTime();
   }
 
+  // ---------- Links duplicados ----------
+  // Mesma regra do servidor (lib/duplicates.js): o mesmo ticket escrito de formas diferentes conta como igual.
+  function linkKey(raw) {
+    if (typeof raw !== "string" || !raw.trim()) return "";
+    let u;
+    try { u = new URL(raw.trim()); } catch { return raw.trim().toLowerCase(); }
+    const host = u.hostname.toLowerCase().replace(/^www\./, "");
+    let path = u.pathname;
+    try { path = decodeURIComponent(path); } catch {}
+    const zd = /\/(?:tickets|requests)\/(\d+)(?:\/|$)/i.exec(path);
+    if (zd) return "zd:" + host + "#" + zd[1];
+    const yt = /\/issues?\/([a-z][a-z0-9_]*-\d+)(?:\/|$)/i.exec(path);
+    if (yt) return "yt:" + host + "#" + yt[1].toUpperCase();
+    return host + path.replace(/\/+$/, "").toLowerCase();
+  }
+  function findDup(raw) {
+    const k = linkKey(raw);
+    if (!k) return null;
+    return state.items.find((it) => it.id !== editingId && (linkKey(it.link) === k || linkKey(it.youtrack) === k)) || null;
+  }
+  function dupBox(boxId, raw, label) {
+    const box = $(boxId);
+    const it = safeUrl(raw) ? findDup(raw) : null;
+    if (!it) { box.hidden = true; box.replaceChildren(); return null; }
+    const status = it.status === "resolvido" ? "resolvido" : "em aberto";
+    box.replaceChildren(
+      el("span", null, label + " já está cadastrado em outro atendimento (" + status + (it.team ? ", equipe " + it.team : "") + ")." + (it.status === "resolvido" ? " Se o problema voltou, reabra o existente." : "")),
+      el("button", { class: "btn", type: "button", onclick: () => { $("editDlg").close(); goToItem(it.id); } }, "Ver atendimento"));
+    box.hidden = false;
+    return it;
+  }
+  function checkDups() {
+    const a = dupBox("dupLink", $("fLink").value, "Este link do Zendesk");
+    const b = dupBox("dupYt", $("fYt").value, "Este link do YouTrack");
+    return a || b;
+  }
+  $("fLink").addEventListener("input", checkDups);
+  $("fYt").addEventListener("input", checkDups);
+
   // ---------- Ações ----------
   function openEdit(i) {
     editingId = i ? i.id : null;
@@ -657,6 +696,7 @@
     $("fDesc").value = i ? i.desc : "";
     $("fTeam").value = i ? i.team : (state.team || "");
     $("editErr").textContent = "";
+    checkDups();
     $("editDlg").showModal();
     $("fLink").focus();
   }
@@ -675,13 +715,17 @@
     if (dateStr > toInputDate(Date.now())) { err.textContent = "A data de abertura não pode ser no futuro."; return; }
     if (!desc) { err.textContent = "Descreva o que está ocorrendo."; return; }
     if (!team) { err.textContent = "Informe a equipe responsável."; return; }
+    if (checkDups()) { err.textContent = "Não é possível salvar: há um link já cadastrado em outro atendimento."; return; }
     $("editSave").disabled = true;
     try {
       if (editingId) await api("/api/atendimentos/" + editingId, { method: "PATCH", body: Object.assign({ action: "edit", link, youtrack, priority, desc, team }, dateStr !== editingOriginalDate ? { createdAt } : {}) });
       else { await api("/api/atendimentos", { method: "POST", body: { link, youtrack, priority, desc, team, createdAt } }); state.tab = "open"; }
       $("editDlg").close();
       await refresh();
-    } catch (e) { err.textContent = e.message; }
+    } catch (e) {
+      err.textContent = e.message;
+      if (e.status === 409) { await refresh(); checkDups(); }
+    }
     finally { $("editSave").disabled = false; }
   });
 
