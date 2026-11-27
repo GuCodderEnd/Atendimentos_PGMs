@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
-import { getOne, save, remove } from "../../lib/store.js";
+import { getOne, save, remove, listAll } from "../../lib/store.js";
+import { findDuplicate, duplicateMessage } from "../../lib/duplicates.js";
 import { listUsers } from "../../lib/auth.js";
 import { deliver } from "../../lib/inbox.js";
 import { parseFields, cleanText, LIMITS } from "../../lib/validate.js";
@@ -30,6 +31,10 @@ export default protectedRoute(async (req, res) => {
     if (b.action === "edit") {
       const { value, error } = parseFields(b, { partial: true });
       if (error) return send(res, 400, { error });
+      if (value.link !== undefined || value.youtrack !== undefined) {
+        const dup = findDuplicate((await listAll()).items, { link: value.link, youtrack: value.youtrack }, item.id);
+        if (dup) return send(res, 409, { error: duplicateMessage(dup), duplicateId: dup.item.id, field: dup.field });
+      }
       Object.assign(item, value, { updatedAt: now });
     } else if (b.action === "resolve") {
       Object.assign(item, {
