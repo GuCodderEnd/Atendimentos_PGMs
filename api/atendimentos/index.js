@@ -1,5 +1,6 @@
 import { listAll, getVersion, save, newId } from "../../lib/store.js";
 import { parseFields } from "../../lib/validate.js";
+import { findDuplicate, duplicateMessage } from "../../lib/duplicates.js";
 import { send, body, protectedRoute } from "../../lib/http.js";
 
 export default protectedRoute(async (req, res) => {
@@ -16,6 +17,8 @@ export default protectedRoute(async (req, res) => {
     const b = body(req);
     const { value, error } = parseFields(b);
     if (error) return send(res, 400, { error });
+    const dup = findDuplicate((await listAll()).items, value);
+    if (dup) return send(res, 409, { error: duplicateMessage(dup), duplicateId: dup.item.id, field: dup.field });
     const now = Date.now();
     const item = {
       id: newId(),
