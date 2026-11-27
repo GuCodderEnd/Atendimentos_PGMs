@@ -199,6 +199,9 @@ dialog.wide { width: min(780px, calc(100% - 32px)); }
 .btn.danger { color: #fff; background: var(--late); border-color: var(--late); }
 .login form[hidden] { display: none; }
 @media (max-width: 720px) { .nu { grid-template-columns: 1fr 1fr; } .u-row { grid-template-columns: 1fr; } .u-actions { justify-content: start; } }
+.dup { display: flex; gap: 10px; align-items: center; justify-content: space-between; background: var(--late-bg); color: var(--late); border-radius: 8px; padding: 8px 10px; font-size: 13px; }
+.dup[hidden] { display: none; }
+.dup .btn { padding: 4px 10px; font-size: 13px; flex: none; }
 .opt { font-weight: 400; color: var(--muted); }
 .card .note b { color: var(--done); font-weight: 600; }
 .empty { text-align: center; color: var(--muted); padding: 40px 16px; background: var(--surface); border: 1px dashed var(--line); border-radius: 10px; }
@@ -362,10 +365,12 @@ dialog h2 { margin: 0; font-size: 18px; }
     <div class="field">
       <label for="fLink">Link do Zendesk</label>
       <input id="fLink" type="url" placeholder="https://suaempresa.zendesk.com/agent/tickets/..." required>
+      <div class="dup" id="dupLink" role="alert" hidden></div>
     </div>
     <div class="field">
       <label for="fYt">Link do YouTrack <span class="opt">(opcional)</span></label>
       <input id="fYt" type="url" placeholder="https://suaempresa.youtrack.cloud/issue/...">
+      <div class="dup" id="dupYt" role="alert" hidden></div>
     </div>
     <fieldset class="field prio-field">
       <legend>Prioridade</legend>
